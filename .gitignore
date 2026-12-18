@@ -1,0 +1,42 @@
+
+# Arduino IDE
+*.ino.hex
+*.ino.with_bootloader.bin
+*.elf
+*.eep
+*.map
+*.o
+*.a
+
+# STM32 build files
+build/
+Debug/
+Release/
+*.bin
+*.hex
+
+# Arduino temporary files
+arduino_build_*/
+arduino_cache_*/
+
+# VS Code
+.vscode/
+.history/
+*.code-workspace
+
+# Windows
+Thumbs.db
+Desktop.ini
+
+# macOS
+.DS_Store
+
+# Temporary files
+*.log
+*.tmp
+*.bak
+*.swp
+
+# Backup files
+*~
+*.old

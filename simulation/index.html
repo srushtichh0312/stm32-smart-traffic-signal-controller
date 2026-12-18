@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STM32 Smart Traffic Signal with Emergency Priority</title>
+<style>
+:root{--bg:#0b1020;--panel:#141b2e;--line:#26314f;--text:#e8edf8;--muted:#8d99b8;--red:#ff4d4f;--yellow:#ffc53d;--green:#2fe07a;--blue:#2f8bff}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:"Segoe UI",Roboto,Arial,sans-serif;padding:16px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:0 auto 14px;max-width:1400px}
+h1{font-size:20px}
+header p,.note{color:var(--muted);font-size:12px}
+.badge{padding:7px 16px;border-radius:20px;border:1px solid var(--line);font-weight:700;font-size:13px}
+.badge.em{background:#0d2d63;border-color:var(--blue);color:#a9ccff}
+.badge.night{background:#3a2c05;border-color:var(--yellow);color:#ffe29a}
+main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(340px,1fr);gap:14px;max-width:1400px;margin:auto}
+.col{display:flex;flex-direction:column;gap:14px;min-width:0}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+h2{font-size:12px;text-transform:uppercase;letter-spacing:1.2px;color:var(--muted);margin-bottom:10px}
+#road{display:block;width:100%;max-width:640px;margin:auto;border-radius:10px}
+.lamp{fill:#2a2f3a;transition:fill .1s}
+.lamp.on.r{fill:var(--red);filter:drop-shadow(0 0 7px var(--red))}
+.lamp.on.y{fill:var(--yellow);filter:drop-shadow(0 0 7px var(--yellow))}
+.lamp.on.g{fill:var(--green);filter:drop-shadow(0 0 7px var(--green))}
+.dirname{fill:#fff;font-size:17px;font-weight:700;text-anchor:middle;letter-spacing:2px}
+.signame{fill:#cdd6ea;font-size:14px;text-anchor:middle}
+.timer{font:700 22px Consolas,monospace;text-anchor:middle}
+.flash{animation:flash .4s steps(1) infinite}
+@keyframes flash{50%{fill:#ff4d4f}}
+.controller{display:grid;grid-template-columns:minmax(0,1fr) 18px auto 18px auto minmax(0,1.3fr);gap:8px;align-items:center}
+.controller .arrow{color:var(--muted);text-align:center;font-size:18px}
+.chips{display:flex;flex-direction:column;gap:6px}
+.chip{display:flex;justify-content:space-between;gap:6px;border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:11px}
+.chip.hot{border-color:var(--blue);background:#10294f}
+.chip.held{border-color:var(--yellow);background:#3a2c05}
+.pin{color:var(--muted);font-family:Consolas,monospace;font-size:10px}
+.board{background:linear-gradient(160deg,#14508c,#0b3260);border:2px solid #3b78b8;border-radius:8px;width:150px;padding:8px 14px;position:relative;text-align:center}
+.board:before,.board:after{content:"";position:absolute;top:10px;bottom:10px;width:6px;background:repeating-linear-gradient(#e6c25a 0 5px,transparent 5px 10px)}
+.board:before{left:2px}.board:after{right:2px}
+.usb{width:36px;height:12px;background:#b9c0cc;border-radius:2px;margin:-8px auto 8px}
+.chipic{width:74px;height:74px;margin:6px auto;background:#111;border:1px solid #555;transform:rotate(45deg);display:grid;place-items:center}
+.chipic span{transform:rotate(-45deg);font:700 12px Consolas,monospace}
+.board b{display:block;font-size:12px}.board small{font-size:10px;color:#cfe2ff}
+.blue{text-align:center;font-size:10px;color:var(--muted);width:66px}
+#blueLed{width:38px;height:38px;border-radius:50%;margin:0 auto 6px;background:#17294a;border:3px solid #53627f}
+#blueLed.on{background:#4ea0ff;box-shadow:0 0 22px 8px var(--blue)}
+.leds{display:flex;flex-direction:column;gap:6px}
+.ledrow{display:grid;grid-template-columns:42px repeat(3,1fr);gap:4px;align-items:center;font-size:11px;border:1px solid var(--line);border-radius:6px;padding:5px 6px}
+.led{display:flex;align-items:center;gap:3px}
+.led i{width:10px;height:10px;border-radius:50%;background:#333b4f;flex:none}
+.led.on.r i{background:var(--red)}.led.on.y i{background:var(--yellow)}.led.on.g i{background:var(--green)}
+.lcdwrap{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.lcd{background:#7fb04a;color:#14230a;border:6px solid #2b3345;border-radius:6px;padding:10px 14px;font:700 22px/1.35 "Courier New",monospace;white-space:pre;letter-spacing:2px;box-shadow:inset 0 0 14px rgba(0,0,0,.35)}
+.lcdinfo{font-size:12px;color:var(--muted);line-height:1.7}
+button{font:inherit;font-weight:700;border:0;border-radius:8px;padding:11px;cursor:pointer;color:#fff;touch-action:none;user-select:none}
+button:hover:not(:disabled){filter:brightness(1.15)}
+button:disabled{opacity:.4;cursor:not-allowed}
+button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.ctrl{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+#start{background:#168a4a}#pause{background:#a86f0a}#reset{background:#4a546e}
+.emg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.emg button{background:#b3262e;font-size:13px;line-height:1.3}
+.emg button small{display:block;font-weight:400;font-size:10px;opacity:.85}
+.emg button.waiting{background:#1d5fbf}
+.emg button.pressed{box-shadow:inset 0 0 0 3px var(--yellow)}
+#night{background:#7a5d12;width:100%;margin-top:8px;font-size:13px}
+.opts{display:flex;gap:16px;flex-wrap:wrap;margin-top:8px;font-size:12px;color:var(--muted)}
+.opts input{vertical-align:middle;margin-right:4px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stat{background:#0e1424;border-radius:8px;padding:8px 10px;min-width:0}
+.stat label{display:block;font-size:11px;color:var(--muted)}
+.stat strong{font-size:15px;overflow-wrap:anywhere}
+.big strong{font:700 30px Consolas,monospace}
+.RED{color:var(--red)}.YELLOW{color:var(--yellow)}.GREEN{color:var(--green)}.BLUE{color:#6db0ff}
+.seq{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:10px;font-size:12px}
+.seq span{padding:5px 10px;border-radius:6px;border:1px solid var(--line)}
+.seq span.now{background:#12532f;border-color:var(--green)}
+.seq span.next{border-style:dashed;border-color:var(--yellow)}
+#queue{margin-top:10px;font-size:13px;color:var(--muted)}
+#queue b{display:inline-block;background:#10294f;border:1px solid var(--blue);color:#fff;border-radius:6px;padding:3px 8px;margin:3px}
+.sm{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.sm h2{margin:0}.sm label{font-size:11px;color:var(--muted)}
+#log{height:260px;overflow-y:auto;font:12px/1.65 Consolas,monospace;list-style:none;background:#080c18;border-radius:8px;padding:8px}
+#log time{color:var(--muted);margin-right:8px}
+#log .e{color:#8fc0ff}#log .s{color:#ffd77a}#log .w{color:#ff8a8c}#log .st{color:#6b7794}
+#log.hidestatus .st{display:none}
+.fnode rect{fill:#0e1424;stroke:#2c3858;stroke-width:1.5;transition:fill .15s,stroke .15s}
+.fnode text{fill:#aeb9d4;font:600 12px Consolas,monospace;text-anchor:middle;dominant-baseline:middle}
+.fnode.on text{fill:#fff}
+.fnode.on.ng rect{fill:#12532f;stroke:var(--green)}
+.fnode.on.ny rect,.fnode.on.night rect{fill:#5a4508;stroke:var(--yellow)}
+.fnode.on.ar rect{fill:#5a1b1e;stroke:var(--red)}
+.fnode.on.eg rect{fill:#0d3a7a;stroke:var(--blue)}
+.fnode.on.ey rect{fill:#3b2f66;stroke:#a78bfa}
+.fnode.on.self rect{fill:#2a3350;stroke:#8d99b8}
+.fnode.night rect{stroke-dasharray:5 3}
+#fsm .edge{fill:none;stroke:#6f7ca0;stroke-width:1.6;marker-end:url(#ah)}
+#fsm .edge.dash{stroke-dasharray:5 4}
+#fsm .elabel{fill:#8d99b8;font-size:10.5px;text-anchor:middle}
+.scn{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.scn button{background:#2c3a5e;font-size:12.5px;text-align:left;padding:9px 11px}
+.scn button.active{background:#1d5fbf}
+.cap{margin-top:10px;background:#0e1424;border-left:3px solid var(--blue);border-radius:6px;padding:9px 12px;font-size:13px;line-height:1.45;min-height:40px}
+.pgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.pgrid .stat strong{font-size:17px}
+select{background:#0e1424;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:3px 6px;font:inherit}
+@media(max-width:1000px){main{grid-template-columns:1fr}}
+@media(max-width:600px){.controller{grid-template-columns:1fr}.controller .arrow{transform:rotate(90deg)}.board,.blue{margin:auto}.lcd{font-size:16px}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>STM32-Based 4-Way Smart Traffic Signal Control System</h1>
+    <p>Indian Method 1 (single-road exclusive) with emergency preemption &middot; software simulation of the firmware FSM</p>
+  </div>
+  <div id="modeBadge" class="badge">NORMAL MODE</div>
+</header>
+
+<main>
+  <div class="col">
+    <section class="panel">
+      <svg id="road" viewBox="0 0 600 600" role="img" aria-label="Top view of a four-way intersection">
+        <rect width="600" height="600" fill="#1d3a2b"/>
+        <rect x="210" width="180" height="600" fill="#353b47"/>
+        <rect y="210" width="600" height="180" fill="#353b47"/>
+        <g id="arms"></g>
+        <g id="cars"></g>
+        <g id="ambulances"></g>
+        <g id="signals"></g>
+        <g id="labels"></g>
+      </svg>
+    </section>
+
+    <section class="panel">
+      <h2>Firmware FSM &middot; live state diagram</h2>
+      <svg id="fsm" viewBox="0 0 640 262" role="img" aria-label="Finite state machine diagram">
+        <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#6f7ca0"/></marker></defs>
+        <path class="edge" d="M150 60H190"/><text class="elabel" x="170" y="53">5 s</text>
+        <path class="edge" d="M330 60H440V100"/><text class="elabel" x="385" y="53">2 s</text>
+        <path class="edge" d="M490 100V14H60V40"/><text class="elabel" x="275" y="28">1.5 s all-red &rarr; next road</text>
+        <path class="edge" d="M190 119H110V80"/><text class="elabel" x="150" y="112">test OK</text>
+        <path class="edge" d="M30 80V170"/><text class="elabel" x="36" y="152" style="text-anchor:start">same-road btn</text>
+        <path class="edge" d="M150 190H190"/><text class="elabel" x="170" y="183">8 s</text>
+        <path class="edge" d="M330 190H430V140"/><text class="elabel" x="380" y="183">2 s / 0.7 s fast</text>
+        <path class="edge" d="M395 140V238H80V210"/><text class="elabel" x="240" y="231">queued road: 0.4 s fast (or 1.5 s) all-red</text>
+        <g class="fnode ng" id="fs-STATE_NORMAL_GREEN"><rect x="10" y="40" width="140" height="40" rx="8"/><text x="80" y="60">NORMAL_GREEN</text></g>
+        <g class="fnode ny" id="fs-STATE_NORMAL_YELLOW"><rect x="190" y="40" width="140" height="40" rx="8"/><text x="260" y="60">NORMAL_YELLOW</text></g>
+        <g class="fnode ar" id="fs-STATE_ALL_RED"><rect x="370" y="100" width="140" height="40" rx="8"/><text x="440" y="120">ALL_RED</text></g>
+        <g class="fnode self" id="fs-STARTUP_SELF_TEST"><rect x="190" y="104" width="140" height="30" rx="8"/><text x="260" y="119">SELF_TEST</text></g>
+        <g class="fnode eg" id="fs-STATE_EMERGENCY_GREEN"><rect x="10" y="170" width="140" height="40" rx="8"/><text x="80" y="190">EMERGENCY_GREEN</text></g>
+        <g class="fnode ey" id="fs-STATE_EMERGENCY_YELLOW"><rect x="190" y="170" width="140" height="40" rx="8"/><text x="260" y="190">EMERGENCY_YELLOW</text></g>
+        <g class="fnode night" id="fs-STATE_NIGHT_MODE"><rect x="520" y="170" width="110" height="40" rx="8"/><text x="575" y="190">NIGHT_MODE</text></g>
+        <text class="elabel" x="636" y="228" style="text-anchor:end">any state: hold 2 btns 1.5 s</text>
+        <text class="elabel" x="636" y="242" style="text-anchor:end">exit: tap a button &rarr; R1(N)</text>
+      </svg>
+      <p class="note" style="margin-top:6px">A button on another road compresses the current phase to 0.7 s yellow + 0.4 s all-red, then EMERGENCY_GREEN. Early clear: tap the active road again after 1 s.</p>
+    </section>
+
+    <section class="panel">
+      <h2>STM32 controller (conceptual wiring)</h2>
+      <div class="controller">
+        <div class="chips" id="inputs"></div>
+        <div class="arrow">&#10142;</div>
+        <div class="board">
+          <div class="usb"></div>
+          <b>STM32 Blue Pill</b>
+          <div class="chipic"><span>STM32</span></div>
+          <small>STM32F103C8T6</small>
+        </div>
+        <div class="arrow">&#10142;</div>
+        <div class="blue"><div id="blueLed"></div>Common Blue Emergency LED<br><span class="pin">PA8 + 220&ndash;330&Omega;</span></div>
+        <div class="leds" id="outputs"></div>
+      </div>
+      <p class="note" style="margin-top:10px">Inputs: 4 push buttons (INPUT_PULLUP, active LOW). Outputs: 12 traffic LEDs, 1 blue LED, I2C LCD (SDA PB7, SCL PB6). West button is shown on PB8; verify PB8 vs PB15 against your breadboard. This page is not connected to physical hardware.</p>
+    </section>
+
+    <section class="panel">
+      <h2>16&times;2 I2C LCD (PCF8574 @ 0x27, 100 kHz)</h2>
+      <div class="lcdwrap">
+        <div class="lcd" id="lcd"></div>
+        <div class="lcdinfo">VCC &rarr; 5V &nbsp; GND &rarr; GND<br>SDA &rarr; PB7 &nbsp; SCL &rarr; PB6<br>Cached refresh every 500 ms and instantly on a button press.</div>
+      </div>
+    </section>
+  </div>
+
+  <div class="col">
+    <section class="panel">
+      <h2>Control panel</h2>
+      <div class="ctrl">
+        <button id="start">&#9654; START</button>
+        <button id="pause">&#10074;&#10074; PAUSE</button>
+        <button id="reset">&#8634; RESET</button>
+      </div>
+      <div class="emg" id="emgButtons"></div>
+      <button id="night">Hold 2 buttons for 1.5 s &rarr; Night Mode</button>
+      <div class="opts">
+        <label>Speed <select id="speed"><option value="1">1&times;</option><option value="2">2&times;</option><option value="5">5&times;</option><option value="10">10&times;</option></select></label>
+        <label><input type="checkbox" id="showCars" checked>Show traffic</label>
+        <label><input type="checkbox" id="stuck">Shorted West button at boot</label>
+      </div>
+      <p class="note" id="hint" style="margin-top:8px"></p>
+    </section>
+
+    <section class="panel">
+      <h2>Demo scenarios (scripted, no clicking needed)</h2>
+      <div class="scn" id="scnBtns"></div>
+      <div class="cap" id="scnCap"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Dashboard</h2>
+      <div class="grid">
+        <div class="stat"><label>System Status</label><strong id="dStatus"></strong></div>
+        <div class="stat"><label>Current Mode</label><strong id="dMode"></strong></div>
+        <div class="stat"><label>FSM State</label><strong id="dFsm"></strong></div>
+        <div class="stat"><label>Active Traffic Direction</label><strong id="dDir"></strong></div>
+        <div class="stat"><label>Current Signal</label><strong id="dSignal"></strong></div>
+        <div class="stat"><label>Blue LED Status</label><strong id="dBlue"></strong></div>
+        <div class="stat big"><label>Signal Countdown</label><strong id="dTime"></strong></div>
+        <div class="stat big"><label id="dEmLabel">Emergency Countdown</label><strong id="dEmTime"></strong></div>
+        <div class="stat"><label>Emergency Request Direction</label><strong id="dReqDir"></strong></div>
+        <div class="stat"><label>Emergency Request Status</label><strong id="dReqStatus"></strong></div>
+      </div>
+      <div class="seq" id="seq"></div>
+      <div id="queue"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Performance &middot; emergency response</h2>
+      <div class="pgrid">
+        <div class="stat"><label>Emergencies served</label><strong id="pServed"></strong></div>
+        <div class="stat"><label>Last response (press &rarr; green)</label><strong id="pLast"></strong></div>
+        <div class="stat"><label>Avg direct response</label><strong id="pAvg"></strong></div>
+        <div class="stat"><label>Worst response</label><strong id="pWorst"></strong></div>
+        <div class="stat"><label>Est. wait without system</label><strong id="pBase"></strong></div>
+        <div class="stat"><label>Time saved (last)</label><strong id="pSaved"></strong></div>
+      </div>
+      <p class="note" style="margin-top:8px" id="pCars"></p>
+      <p class="note">Without the system the ambulance would wait for its road's normal turn (34 s cycle). Queued requests include time spent waiting behind other emergencies.</p>
+    </section>
+
+    <section class="panel">
+      <div class="sm">
+        <h2>Serial monitor &middot; 115200 baud &middot; event log</h2>
+        <label><input type="checkbox" id="showStatus" checked> 1 s status lines</label>
+      </div>
+      <ul id="log" aria-live="off"></ul>
+    </section>
+  </div>
+</main>
+
+<script>
+"use strict";
+const NAMES = ["North", "East", "South", "West"];
+const R = ["R1(N)", "R2(E)", "R3(S)", "R4(W)"];
+const PINS = [["PA0","PA1","PA2"],["PA3","PA4","PA5"],["PA6","PA7","PB0"],["PB1","PB10","PB11"]];
+const BTN_PINS = ["PB12","PB13","PB14","PB8"];
+// All durations in milliseconds, taken from the firmware spec
+const T = { GREEN:5000, YEL:2000, RED:1500, EGREEN:8000, FYEL:700, FRED:400,
+            SELF:250, DEBOUNCE:30, GRACE:1000, COMBO:1500, BLUE:200, NIGHT:500 };
+const $ = id => document.getElementById(id);
+
+let S;
+const ambPos = [999,999,999,999];
+let speed = 1, showCars = true;
+
+function initialState() {
+  return {
+    started:false, running:false,
+    mode:"IDLE",          // IDLE | SELFTEST | NORMAL | EMERGENCY | NIGHT
+    phase:null,           // GREEN | YELLOW | ALLRED
+    dir:null, left:0, step:0,
+    fast:false,           // compressed 0.7 s / 0.4 s transition in use
+    ending:false,         // emergency green finished, clearing out
+    nextNormal:0,
+    emRoad:null,          // road that holds / last held emergency green
+    next:null,            // road the controller is switching to
+    queue:[],             // FIFO of waiting roads
+    emCount:0, egAge:0,
+    reqDir:null, reqStatus:"NONE",
+    clock:0, nextStatus:1000, lcdLast:-1e9, lcdForce:true,
+    held:new Set(), comboT:0, nightLock:false, inbox:[], vrel:0,
+    evt:0, pend:{}, scn:null,
+    perf:{ served:0, n:0, sum:0, worst:null, last:null, lastBase:null, lastQ:false }
+  };
+}
+
+/* ---------- Serial monitor ---------- */
+function ts() {
+  const s = Math.floor(S.clock / 1000);
+  return `[${String(Math.floor(s / 60)).padStart(2,"0")}:${String(s % 60).padStart(2,"0")}.${Math.floor(S.clock % 1000 / 100)}]`;
+}
+function log(msg, cls = "") {
+  const box = $("log");
+  const near = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  const li = document.createElement("li");
+  li.className = cls;
+  const t = document.createElement("time");
+  t.textContent = ts();
+  li.append(t, msg);
+  box.appendChild(li);
+  while (box.children.length > 300) box.firstChild.remove();
+  if (near) box.scrollTop = box.scrollHeight;
+}
+
+/* ---------- FSM ---------- */
+function setPhase(phase, dir, ms) { S.phase = phase; S.dir = dir; S.left = ms; }
+
+function startNormalGreen() {
+  const d = S.nextNormal;
+  S.nextNormal = (d + 1) % 4;
+  S.mode = "NORMAL";
+  setPhase("GREEN", d, T.GREEN);
+  log(`${R[d]} ${NAMES[d]} signal GREEN`);
+}
+
+function startEmGreen(d) {
+  recordResponse(d);
+  S.mode = "EMERGENCY";
+  S.emRoad = d; S.next = null; S.ending = false; S.fast = false; S.egAge = 0;
+  S.reqDir = d; S.reqStatus = "ACCEPTED";
+  ambPos[d] = Math.min(ambPos[d], 0);
+  setPhase("GREEN", d, T.EGREEN);
+  log(`[EMERGENCY] ${R[d]} priority GREEN for 8.0 s (other roads RED)`, "e");
+}
+
+function endEmGreen(early) {
+  const d = S.emRoad;
+  ambPos[d] = 999;                       // vehicle has cleared the junction
+  S.ending = true; S.perf.served++;
+  S.fast = S.queue.length > 0;           // fast hand-off when another road is waiting
+  setPhase("YELLOW", d, S.fast ? T.FYEL : T.YEL);
+  log(early ? `[EMERGENCY] Early Clear ${R[d]}` : `[EMERGENCY] ${R[d]} emergency green complete`, "e");
+  log(`${R[d]} YELLOW${S.fast ? " (fast)" : ""}`);
+}
+
+function finishEmergency() {
+  S.reqDir = S.emRoad; S.reqStatus = "COMPLETED";
+  log(`[EMERGENCY] Completed (${R[S.emRoad]}). Blue LED OFF.`, "e");
+  S.emRoad = null; S.ending = false; S.fast = false;
+  log("[MODE] Normal traffic operation resumed");
+  startNormalGreen();
+}
+
+function advance() {
+  switch (S.mode) {
+    case "SELFTEST":
+      S.step++;
+      if (S.step < 4) { S.left = T.SELF; break; }
+      log("[SELFTEST] Complete");
+      log("[MODE] Normal traffic mode started (Method 1: single-road exclusive)");
+      startNormalGreen();
+      break;
+    case "NORMAL":
+      if (S.phase === "GREEN") { setPhase("YELLOW", S.dir, T.YEL); log(`${R[S.dir]} YELLOW`); }
+      else if (S.phase === "YELLOW") { setPhase("ALLRED", null, T.RED); log("[SAFETY] All-red clearance (1.5 s)", "s"); }
+      else startNormalGreen();
+      break;
+    case "EMERGENCY":
+      if (S.phase === "GREEN") endEmGreen(false);
+      else if (S.phase === "YELLOW") {
+        setPhase("ALLRED", null, S.fast ? T.FRED : T.RED);
+        log(`[SAFETY] All-red clearance (${S.fast ? "0.4" : "1.5"} s)`, "s");
+      } else {
+        if (S.next === null && S.queue.length) {
+          S.next = S.queue.shift();
+          log(`[QUEUE] Serving ${R[S.next]} (Q:${S.queue.length})`, "e");
+        }
+        if (S.next !== null) startEmGreen(S.next); else finishEmergency();
+      }
+      break;
+  }
+}
+
+/* ---------- Performance metrics ---------- */
+function normalWait(d) {       // how long road d would wait for its normal green
+  const cyc = T.GREEN + T.YEL + T.RED;
+  if (S.phase === "ALLRED") return S.left + ((d - S.nextNormal + 4) % 4) * cyc;
+  const k = (d - S.dir + 4) % 4;
+  if (S.phase === "GREEN") return k === 0 ? 0 : S.left + T.YEL + T.RED + (k - 1) * cyc;
+  return S.left + T.RED + ((k === 0 ? 4 : k) - 1) * cyc;
+}
+function recordResponse(d) {
+  const p = S.pend[d];
+  if (!p) return;
+  delete S.pend[d];
+  const r = Math.max(0, S.evt - p.t), P = S.perf;
+  P.last = r; P.lastQ = p.q; P.lastBase = p.base;
+  P.worst = P.worst === null ? r : Math.max(P.worst, r);
+  if (!p.q) { P.n++; P.sum += r; }
+}
+
+/* ---------- Button handling ---------- */
+function handlePress(d) {
+  if (S.mode === "NIGHT") {
+    if (S.nightLock) return;
+    S.lcdForce = true;
+    S.nextNormal = 0; S.reqStatus = "NONE"; S.reqDir = null;
+    log("[MODE] NIGHT MODE OFF - normal operation resumes at R1(N)", "s");
+    startNormalGreen();
+    return;
+  }
+  if (!S.started || S.mode === "SELFTEST" || S.mode === "IDLE") return;
+  S.lcdForce = true;
+
+  // Pressing the active road again: early clear (after the grace period)
+  if (S.mode === "EMERGENCY" && S.emRoad === d && S.phase === "GREEN" && S.dir === d) {
+    if (S.egAge >= T.GRACE) endEmGreen(true);
+    else log(`[EMERGENCY] ${R[d]} tap ignored (1.0 s grace period)`, "s");
+    return;
+  }
+  if (S.next === d || S.queue.includes(d)) {
+    log(`[QUEUE] ${R[d]} duplicate ignored`, "s");
+    return;
+  }
+
+  S.emCount++;
+  log(`[EMERGENCY #${S.emCount}] ${R[d]} request accepted`, "e");
+  ambPos[d] = 0;
+  S.pend[d] = S.mode === "NORMAL" ? { t:S.evt, base:normalWait(d), q:false } : { t:S.evt, base:null, q:true };
+
+  if (S.mode === "NORMAL") {
+    S.mode = "EMERGENCY"; S.reqDir = d; S.reqStatus = "PENDING"; S.ending = false;
+    log("[EMERGENCY] Blue LED blinking (200 ms)", "e");
+    if (S.phase === "GREEN" && S.dir === d) {
+      log(`[EMERGENCY] ${R[d]} already green - extending to a fresh 8.0 s`, "e");
+      startEmGreen(d);
+      return;
+    }
+    S.next = d; S.fast = true;
+    if (S.phase === "GREEN") { setPhase("YELLOW", S.dir, T.FYEL); log(`${R[S.dir]} YELLOW (fast 0.7 s)`, "s"); }
+    else if (S.phase === "YELLOW") S.left = Math.min(S.left, T.FYEL);
+    else S.left = Math.min(S.left, T.FRED);
+    return;
+  }
+
+  // Emergency already active: FIFO queue
+  S.queue.push(d);
+  log(`[QUEUE] ${R[d]} queued (Q:${S.queue.length})`, "e");
+  if (S.ending && S.next === null) {           // shorten the clearance for a fast hand-off
+    S.fast = true;
+    if (S.phase === "YELLOW") S.left = Math.min(S.left, T.FYEL);
+    else if (S.phase === "ALLRED") S.left = Math.min(S.left, T.FRED);
+  }
+}
+
+function nightOn() {
+  if (!S.started || S.mode === "NIGHT" || S.mode === "SELFTEST") return;
+  S.mode = "NIGHT"; S.phase = null; S.dir = null; S.left = 0;
+  S.queue = []; S.next = null; S.emRoad = null; S.ending = false; S.fast = false;
+  S.inbox = []; S.nightLock = true; S.reqDir = null; S.reqStatus = "NONE";
+  ambPos.fill(999);
+  S.lcdForce = true;
+  log("[MODE] NIGHT MODE ON - emergencies cleared, all yellow blinking (500 ms)", "s");
+}
+
+function down(d) {
+  if (S.held.has(d)) return;
+  S.held.add(d); markButtons();
+  if (!S.started || S.mode === "SELFTEST") return;
+  if (S.mode === "NIGHT" && S.nightLock) return;
+  S.inbox.push({ d, t:T.DEBOUNCE });
+}
+function up(d) {
+  S.held.delete(d); markButtons();
+  if (!S.held.size) S.nightLock = false;
+}
+function markButtons() {
+  for (let i = 0; i < 4; i++) {
+    $("req" + i).classList.toggle("pressed", S.held.has(i));
+    $("in" + i).classList.toggle("held", S.held.has(i));
+  }
+}
+
+/* ---------- Timing (non-blocking, millis()-style) ---------- */
+let last = performance.now();
+function tick() {
+  const now = performance.now();
+  let dt = Math.min(now - last, 5000) * speed;
+  last = now;
+  if (!S.running) return;
+  S.clock += dt;
+  S.evt = S.clock - dt;
+  const total = dt;
+
+  // scripted demo scenario
+  if (S.scn) {
+    S.scn.wait -= dt;
+    while (S.scn && S.scn.wait <= 0) {
+      const st = S.scn.steps[S.scn.i++];
+      if (st.fn) st.fn();
+      if (st.cap) setCap(st.cap);
+      if (S.scn.i >= S.scn.steps.length) { setCap($("scnCap").textContent + "  \u2714 Scenario complete."); S.scn = null; $("scnBtns").querySelectorAll("button").forEach(b => b.classList.remove("active")); break; }
+      S.scn.wait += S.scn.steps[S.scn.i].d;
+    }
+  }
+
+  // 2-button hold -> night mode
+  if (S.held.size >= 2) S.comboT += dt; else S.comboT = 0;
+  if (S.comboT >= T.COMBO && S.mode !== "NIGHT" && S.mode !== "SELFTEST") { nightOn(); S.comboT = 0; }
+  if (S.vrel > 0) { S.vrel -= dt; if (S.vrel <= 0) { up(0); up(1); } }
+
+  // debounced presses
+  if (S.inbox.length) {
+    const due = [];
+    S.inbox = S.inbox.filter(p => { p.t -= dt; if (p.t <= 0) { due.push(p.d); return false; } return true; });
+    due.forEach(handlePress);
+  }
+
+  if (S.mode === "EMERGENCY" && S.phase === "GREEN") S.egAge += dt;
+  moveAmbulance(Math.min(dt, 200));
+
+  if (S.mode === "SELFTEST" || S.mode === "NORMAL" || S.mode === "EMERGENCY") {
+    while (dt >= S.left) { dt -= S.left; S.evt = S.clock - dt; advance(); }
+    S.left -= dt;
+  }
+
+  if (showCars) carsUpdate(total);
+  while (S.clock >= S.nextStatus) { S.nextStatus += 1000; printStatus(); }
+  render();
+}
+
+/* ---------- Derived values ---------- */
+const secs = ms => Math.max(0, Math.ceil(ms / 1000 - 1e-6));
+function lampOf(i) {                       // -1 off, 0 red, 1 yellow, 2 green
+  if (S.mode === "SELFTEST") return S.step === 0 ? 0 : S.step === 1 ? 1 : S.step === 2 ? 2 : -1;
+  if (S.mode === "NIGHT") return Math.floor(S.clock / T.NIGHT) % 2 === 0 ? 1 : -1;
+  if (S.dir === i && S.phase !== "ALLRED" && S.phase) return S.phase === "GREEN" ? 2 : 1;
+  return 0;
+}
+function blueState() {
+  if (S.mode === "EMERGENCY") return Math.floor(S.clock / T.BLUE) % 2 === 0;
+  return S.mode === "SELFTEST" && S.step === 3;
+}
+function fsmName() {
+  switch (S.mode) {
+    case "IDLE": return "IDLE";
+    case "SELFTEST": return "STARTUP_SELF_TEST";
+    case "NIGHT": return "STATE_NIGHT_MODE";
+    case "NORMAL": return S.phase === "GREEN" ? "STATE_NORMAL_GREEN" : S.phase === "YELLOW" ? "STATE_NORMAL_YELLOW" : "STATE_ALL_RED";
+    default: return S.phase === "GREEN" ? "STATE_EMERGENCY_GREEN" : S.phase === "YELLOW" ? "STATE_EMERGENCY_YELLOW" : "STATE_ALL_RED";
+  }
+}
+function signalName() {
+  if (S.mode === "NIGHT") return "BLINK YELLOW";
+  if (S.mode === "SELFTEST") return "LAMP TEST";
+  return !S.phase || S.phase === "ALLRED" ? "RED" : S.phase;
+}
+function blueText() {
+  if (S.mode === "EMERGENCY") return "BLINKING";
+  return S.mode === "SELFTEST" && S.step === 3 ? "ON" : "OFF";
+}
+
+function printStatus() {
+  if (!S.started || S.mode === "SELFTEST") return;
+  const road = S.mode === "NIGHT" ? "--" : S.dir !== null ? R[S.dir] : "ALL";
+  log(`[STATUS] ${S.mode} | ${road} | ${signalName()} | T=${S.mode === "NIGHT" ? "--" : secs(S.left)}s | Q=${S.queue.length} | BLUE=${blueText()}`, "st");
+}
+
+function lcdLines() {
+  const t = String(Math.min(99, secs(S.left))).padStart(2, "0");
+  switch (S.mode) {
+    case "IDLE": return ["STM32 BLUE PILL", "PRESS START"];
+    case "SELFTEST": return ["SELF-TEST", `LAMP CHECK ${S.step + 1}/4`];
+    case "NIGHT": return ["NIGHT MODE", "TAP BTN TO EXIT"];
+    case "NORMAL": {
+      const st = S.phase === "GREEN" ? "GREEN" : S.phase === "YELLOW" ? "YELLOW" : "ALL RED";
+      return ["NORMAL  | " + (S.dir !== null ? R[S.dir] : "CLEAR"), st.padEnd(8) + "| T:" + t + "s"];
+    }
+    default: {
+      const l2 = S.phase === "ALLRED" ? `ALL RED    T:${t}s`
+        : `${R[S.dir]} ${S.phase === "GREEN" ? "GRN" : "YEL"}  T:${t}s`;
+      return [`!EMERGENCY! Q:${S.queue.length}`, l2];
+    }
+  }
+}
+function updateLcd() {
+  const [a, b] = lcdLines();
+  $("lcd").textContent = a.padEnd(16).slice(0, 16) + "\n" + b.padEnd(16).slice(0, 16);
+  S.lcdLast = S.clock; S.lcdForce = false;
+}
+
+/* ---------- Drawing ---------- */
+const NS = "http://www.w3.org/2000/svg";
+function el(tag, attrs, parent, text) {
+  const n = document.createElementNS(NS, tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  if (text) n.textContent = text;
+  parent.appendChild(n);
+  return n;
+}
+const lamps = [], minis = [], timers = [], ambs = [], carLayer = [];
+const ROAD_POS = [[260,40],[540,267],[340,575],[60,343]];
+const LABEL_POS = [[515,125],[480,465],[85,455],[120,115]];
+
+function build() {
+  NAMES.forEach((name, i) => {
+    const rot = { transform: `rotate(${i * 90} 300 300)` };
+    const arm = el("g", rot, $("arms"));
+    el("line", {x1:300,y1:0,x2:300,y2:205,stroke:"#f2c94c","stroke-width":4}, arm);
+    el("line", {x1:345,y1:0,x2:345,y2:140,stroke:"#fff","stroke-width":2,"stroke-dasharray":"14 12",opacity:.35}, arm);
+    el("rect", {x:302,y:200,width:88,height:7,fill:"#fff"}, arm);
+    for (let x = 216; x < 385; x += 22) el("rect", {x,y:177,width:11,height:18,fill:"#fff",opacity:.45}, arm);
+
+    carLayer[i] = el("g", rot, $("cars"));
+    const sig = el("g", rot, $("signals"));
+    el("rect", {x:400,y:90,width:38,height:108,rx:9,fill:"#0a0c11",stroke:"#7a8499","stroke-width":2}, sig);
+    lamps[i] = ["r","y","g"].map((c, k) => el("circle", {cx:419,cy:110 + k * 34,r:13,class:`lamp ${c}`}, sig));
+
+    const amb = el("g", {visibility:"hidden"}, el("g", rot, $("ambulances")));
+    el("rect", {x:323,y:105,width:44,height:70,rx:8,fill:"#f4f6fa"}, amb);
+    el("rect", {x:328,y:155,width:34,height:12,rx:3,fill:"#31435f"}, amb);
+    el("rect", {x:340,y:116,width:10,height:30,fill:"#e0262e"}, amb);
+    el("rect", {x:330,y:126,width:30,height:10,fill:"#e0262e"}, amb);
+    el("rect", {x:330,y:147,width:34,height:6,rx:2,fill:"#2f8bff",class:"flash"}, amb);
+    ambs[i] = amb;
+
+    el("text", {x:ROAD_POS[i][0],y:ROAD_POS[i][1],class:"dirname"}, $("labels"), name.toUpperCase());
+    const [x, y] = LABEL_POS[i];
+    el("text", {x,y,class:"signame"}, $("labels"), `${name} \u00b7 ${R[i]}`);
+    timers[i] = el("text", {x,y:y + 30,class:"timer"}, $("labels"));
+
+    const b = document.createElement("button");
+    b.id = "req" + i;
+    b.innerHTML = `Request Emergency \u2013 ${name}<small>${R[i]} \u00b7 ${BTN_PINS[i]} \u00b7 key ${i + 1}</small>`;
+    b.addEventListener("pointerdown", e => { e.preventDefault(); b.setPointerCapture(e.pointerId); down(i); });
+    b.addEventListener("pointerup", () => up(i));
+    b.addEventListener("pointercancel", () => up(i));
+    b.addEventListener("keydown", e => { if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); down(i); } });
+    b.addEventListener("keyup", e => { if (e.key === " " || e.key === "Enter") up(i); });
+    $("emgButtons").appendChild(b);
+
+    $("inputs").insertAdjacentHTML("beforeend",
+      `<div class="chip" id="in${i}"><span>${name} button</span><span class="pin">${BTN_PINS[i]}</span></div>`);
+
+    const row = document.createElement("div");
+    row.className = "ledrow";
+    row.innerHTML = `<b>${name}</b>` + ["r","y","g"].map((c, k) =>
+      `<span class="led ${c}"><i></i><span class="pin">${PINS[i][k]}</span></span>`).join("");
+    $("outputs").appendChild(row);
+    minis[i] = row.querySelectorAll(".led");
+  });
+}
+
+function moveAmbulance(dt) {
+  const d = S.emRoad;
+  if (S.mode === "EMERGENCY" && d !== null && S.phase !== "ALLRED" && S.dir === d && ambPos[d] < 999) ambPos[d] += dt * 0.16;
+}
+
+function set(id, text, cls = "") {
+  const n = $(id);
+  if (n.textContent !== text) n.textContent = text;
+  if (n.className !== cls) n.className = cls;
+}
+
+function render() {
+  const em = S.mode === "EMERGENCY";
+  const live = S.mode === "NORMAL" || em;
+
+  NAMES.forEach((name, i) => {
+    const c = lampOf(i);
+    for (let k = 0; k < 3; k++) {
+      lamps[i][k].classList.toggle("on", k === c);
+      minis[i][k].classList.toggle("on", k === c);
+    }
+    const active = live && S.dir === i;
+    timers[i].textContent = active ? secs(S.left) + "s" : "";
+    timers[i].style.fill = S.phase === "GREEN" ? "#2fe07a" : "#ffc53d";
+
+    const waiting = S.next === i || S.queue.includes(i);
+    const serving = em && S.emRoad === i && ambPos[i] < 520;
+    ambs[i].setAttribute("visibility", waiting || serving ? "visible" : "hidden");
+    ambs[i].setAttribute("transform", `translate(-15 ${serving && !waiting ? Math.max(0, ambPos[i]) : 0})`);
+
+    $("req" + i).disabled = !S.started;
+    $("req" + i).classList.toggle("waiting", waiting || (em && S.emRoad === i));
+    $("in" + i).classList.toggle("hot", waiting || (em && S.emRoad === i));
+  });
+
+  $("blueLed").className = blueState() ? "on" : "";
+
+  set("dStatus", S.running ? "RUNNING" : "PAUSED", S.running ? "GREEN" : "YELLOW");
+  const modeTxt = S.mode === "IDLE" ? "READY" : S.mode === "SELFTEST" ? "SELF-TEST" : S.mode;
+  set("dMode", modeTxt, em ? "BLUE" : S.mode === "NIGHT" ? "YELLOW" : "");
+  set("modeBadge", em ? "EMERGENCY PRIORITY MODE" : S.mode === "NIGHT" ? "NIGHT MODE" : "NORMAL MODE",
+      em ? "badge em" : S.mode === "NIGHT" ? "badge night" : "badge");
+  set("dFsm", fsmName());
+  set("dDir", live && S.dir !== null ? NAMES[S.dir] : S.mode === "NIGHT" ? "None (blinking)" : "None (all red)");
+  const sig = signalName();
+  set("dSignal", sig, sig === "BLINK YELLOW" ? "YELLOW" : sig === "LAMP TEST" ? "" : sig);
+  set("dTime", live ? secs(S.left) + "s" : "--");
+
+  let emTime = "--", emLabel = "Emergency Countdown";
+  if (em && S.phase === "GREEN") { emTime = secs(S.left) + "s"; emLabel = "Emergency Green Remaining"; }
+  else if (em && S.next !== null) {
+    emTime = secs(S.left + (S.phase === "YELLOW" ? (S.fast ? T.FRED : T.RED) : 0)) + "s";
+    emLabel = "Emergency Green Starts In";
+  } else if (em) emLabel = "Emergency green ended";
+  set("dEmTime", emTime, "BLUE");
+  set("dEmLabel", emLabel);
+
+  const rd = S.next !== null ? S.next : S.reqDir;
+  set("dReqDir", rd === null ? "None" : `${NAMES[rd]} (${R[rd]})`);
+  set("dReqStatus", S.reqStatus, S.reqStatus === "PENDING" ? "YELLOW" : S.reqStatus === "ACCEPTED" ? "BLUE" : S.reqStatus === "COMPLETED" ? "GREEN" : "");
+  set("dBlue", blueText(), blueText() === "OFF" ? "" : "BLUE");
+
+  const nowIdx = S.mode === "NORMAL" && S.dir !== null ? S.dir : -1;
+  const seqHtml = "Normal sequence: " + NAMES.map((n, i) =>
+    `<span class="${i === nowIdx ? "now" : S.mode === "NORMAL" && i === S.nextNormal ? "next" : ""}">${R[i]}</span>`).join("&rarr;") + "&rarr; Repeat &middot; 5 s green / 2 s yellow / 1.5 s all-red";
+  if ($("seq").dataset.h !== seqHtml) { $("seq").innerHTML = seqHtml; $("seq").dataset.h = seqHtml; }
+
+  const pending = (S.next !== null ? [S.next] : []).concat(S.queue);
+  const qHtml = `Pending requests (FIFO, Q:${S.queue.length}): ` + (pending.length
+    ? pending.map((d, n) => `<b>${n + 1}. ${R[d]}${n === 0 && S.next !== null ? " (next)" : ""}</b>`).join("") : "none");
+  if ($("queue").dataset.h !== qHtml) { $("queue").innerHTML = qHtml; $("queue").dataset.h = qHtml; }
+
+  $("start").disabled = S.running;
+  $("pause").disabled = !S.running;
+  $("night").disabled = !S.running || S.mode === "NIGHT" || S.mode === "SELFTEST";
+  $("start").innerHTML = S.started && !S.running ? "&#9654; RESUME" : "&#9654; START";
+  $("hint").textContent = !S.started ? "Press START to run the startup self-test. Keys 1\u20134 act as the push buttons; hold two for night mode."
+      : !S.running ? "Paused (firmware frozen). Button presses are processed after RESUME."
+      : S.mode === "NIGHT" ? "Night mode: tap any single button to exit." : "";
+  document.body.classList.toggle("paused", S.started && !S.running);
+
+  const fn = "fs-" + fsmName();
+  document.querySelectorAll(".fnode").forEach(n => n.classList.toggle("on", n.id === fn));
+
+  const P = S.perf, f = ms => (ms / 1000).toFixed(2) + " s";
+  set("pServed", String(P.served));
+  set("pLast", P.last === null ? "--" : f(P.last) + (P.lastQ ? " (queued)" : ""), "BLUE");
+  set("pAvg", P.n ? f(P.sum / P.n) : "--");
+  set("pWorst", P.worst === null ? "--" : f(P.worst));
+  set("pBase", P.lastBase === null ? "--" : f(P.lastBase), P.lastBase === null ? "" : "YELLOW");
+  set("pSaved", P.lastBase === null ? "--" : f(Math.max(0, P.lastBase - P.last)), P.lastBase === null ? "" : "GREEN");
+  $("pCars").textContent = "Vehicles stopped at red: " + R.map((r, i) => `${r} ${cars[i].filter(c => c.stopped).length}`).join(" \u00b7 ");
+
+  if (S.lcdForce || S.clock - S.lcdLast >= 500) updateLcd();
+}
+
+/* ---------- Traffic (cosmetic cars obeying the signals) ---------- */
+const CAR = { len:30, w:20, gap:12, speed:0.11, stopY:196, spawnY:-40, exitY:620, lane:358 };
+const COLORS = ["#d9534f","#f0ad4e","#5bc0de","#9b59b6","#e5e7eb","#3fbf7f","#ff8fb1","#7d8cff"];
+let cars = [[],[],[],[]], spawnT = [500,1200,1900,2600];
+function clearCars() {
+  cars.forEach(a => a.forEach(c => c.el.remove()));
+  cars = [[],[],[],[]]; spawnT = [500,1200,1900,2600];
+}
+function addCar(i) {
+  const g = el("g", {}, carLayer[i]);
+  el("rect", {x:0,y:0,width:CAR.w,height:CAR.len,rx:5,fill:COLORS[Math.floor(Math.random() * COLORS.length)]}, g);
+  el("rect", {x:2,y:19,width:16,height:7,rx:2,fill:"#1b2433",opacity:.85}, g);
+  el("rect", {x:2,y:27,width:5,height:3,fill:"#ffe9a8"}, g);
+  el("rect", {x:13,y:27,width:5,height:3,fill:"#ffe9a8"}, g);
+  const car = { y:CAR.spawnY, el:g, stopped:false };
+  g.setAttribute("transform", `translate(${CAR.lane} ${car.y})`);
+  cars[i].push(car);
+}
+function canGo(i, front) {
+  if (S.mode === "NIGHT") return true;
+  if (S.mode !== "NORMAL" && S.mode !== "EMERGENCY") return false;
+  if (S.dir !== i) return false;
+  if (S.phase === "GREEN") return true;
+  return S.phase === "YELLOW" && CAR.stopY - front < 22;   // too close to stop safely
+}
+function carsUpdate(dt) {
+  for (let i = 0; i < 4; i++) {
+    const arr = cars[i];
+    spawnT[i] -= dt;
+    if (spawnT[i] <= 0) {
+      spawnT[i] = 1200 + Math.random() * 2400;
+      if (!arr.length || arr[arr.length - 1].y > CAR.spawnY + CAR.len + CAR.gap + 8) addCar(i);
+    }
+    for (let k = 0; k < arr.length; k++) {
+      const c = arr[k], front = c.y + CAR.len;
+      let move = CAR.speed * dt;
+      if (k > 0) move = Math.min(move, Math.max(0, arr[k - 1].y - CAR.gap - front));
+      if (front <= CAR.stopY && !canGo(i, front)) move = Math.min(move, Math.max(0, CAR.stopY - front));
+      c.stopped = move < 0.5 && front <= CAR.stopY + 1;
+      c.y += move;
+      c.el.setAttribute("transform", `translate(${CAR.lane} ${c.y.toFixed(1)})`);
+    }
+    while (arr.length && arr[0].y > CAR.exitY) arr.shift().el.remove();
+  }
+}
+
+/* ---------- Demo scenarios ---------- */
+const tap = (d, delay, cap) => [{ d:delay, fn:() => down(d), cap }, { d:120, fn:() => up(d) }];
+const SCENARIOS = [
+  { name:"1. Single emergency", steps:[
+    { d:3000, cap:"Normal mode: R1(N) has its 5 s green." },
+    ...tap(2, 1000, "South ambulance presses its button: R1(N) turns FAST yellow (0.7 s), then all-red (0.4 s)."),
+    { d:1500, cap:"R3(S) has emergency GREEN for 8 s. Blue LED blinks, the other three roads stay RED." },
+    { d:7600, cap:"Emergency green over: normal 2 s yellow and 1.5 s all-red before traffic resumes." },
+    { d:4500, cap:"Normal cycle resumed at R2(E). Check the performance panel for the response time." } ] },
+  { name:"2. Three requests (FIFO queue)", steps:[
+    { d:2500, cap:"Normal mode running." },
+    ...tap(2, 500, "South requests first and is served."),
+    ...tap(1, 1500, "East presses while South is active: queued (Q:1)."),
+    ...tap(3, 500, "West presses: queued (Q:2)."),
+    ...tap(1, 400, "East presses again: duplicate ignored, queue unchanged."),
+    { d:6500, cap:"South done: fast 1.1 s hand-off (0.7 yellow + 0.4 all-red) straight to East. Blue LED keeps blinking." },
+    { d:9000, cap:"East done: fast hand-off to West." },
+    { d:13000, cap:"Queue empty: blue LED off, normal operation resumes." } ] },
+  { name:"3. Same-road extension", steps:[
+    { d:3000, cap:"R1(N) is green in normal mode." },
+    ...tap(0, 1000, "North ambulance presses while North is already green: no yellow or all-red, green restarts at a fresh 8 s."),
+    { d:9000, cap:"Emergency green finished: yellow and all-red follow." },
+    { d:4000, cap:"Normal operation resumed." } ] },
+  { name:"4. Early clear", steps:[
+    { d:3000, cap:"Normal mode running." },
+    ...tap(2, 1000, "South requests an emergency."),
+    { d:1300, cap:"South has green. A tap inside the first 1 s (grace period) is ignored." },
+    ...tap(2, 100, "Tap at 0.4 s ignored."),
+    ...tap(2, 2400, "Tap after the grace period: EARLY CLEAR, South goes to yellow then all-red."),
+    { d:5500, cap:"Back to normal operation without waiting out the full 8 s." } ] },
+  { name:"5. Night mode", steps:[
+    { d:3000, cap:"Normal mode running." },
+    { d:500, fn:() => { down(0); down(1); }, cap:"Two buttons held together (their emergency requests are cleared when night mode starts)." },
+    { d:2000, fn:() => { up(0); up(1); }, cap:"After 1.5 s: NIGHT MODE. Emergencies cleared, red/green/blue off, all yellow blinking." },
+    { d:2500, fn:() => down(2), cap:"A single tap on any button exits night mode." },
+    { d:120, fn:() => up(2) },
+    { d:3000, cap:"Normal mode resumed at R1(N)." } ] }
+];
+function setCap(t) { $("scnCap").textContent = t; }
+function runScenario(k) {
+  reset();
+  const sc = SCENARIOS[k];
+  S.scn = { steps:sc.steps, i:0, wait:sc.steps[0].d };
+  $("scnBtns").querySelectorAll("button").forEach((b, j) => b.classList.toggle("active", j === k));
+  setCap(`Running "${sc.name}"...`);
+  $("start").onclick();
+}
+SCENARIOS.forEach((sc, k) => {
+  const b = document.createElement("button");
+  b.textContent = sc.name;
+  b.onclick = () => runScenario(k);
+  $("scnBtns").appendChild(b);
+});
+
+/* ---------- Controls ---------- */
+$("start").onclick = () => {
+  if (S.running) return;
+  last = performance.now();
+  S.running = true;
+  if (!S.started) {
+    S.started = true; S.mode = "SELFTEST"; S.step = 0; S.left = T.SELF; S.lcdForce = true;
+    log("[SELFTEST] Checking push buttons (INPUT_PULLUP)...", "s");
+    if ($("stuck").checked) log("[WARNING] Button 4 (R4(W), PB8) reads LOW at boot - possible short or stuck contact", "w");
+    else log("[SELFTEST] All 4 buttons idle (HIGH) - OK", "s");
+    log("[LCD] I2C LCD detected at 0x27", "s");
+    log("[SELFTEST] Lamp test: RED > YELLOW > GREEN > BLUE (0.25 s each, all lamps on - no traffic)", "s");
+  } else log("Simulation resumed.", "s");
+  render();
+};
+$("pause").onclick = () => { if (!S.running) return; tick(); S.running = false; log("Simulation paused.", "s"); render(); };
+$("night").onclick = () => {
+  if (!S.running || S.mode === "NIGHT" || S.mode === "SELFTEST") return;
+  down(0); down(1); S.vrel = T.COMBO + 200;   // virtual two-finger hold
+};
+$("speed").onchange = e => { speed = +e.target.value; };
+$("showCars").onchange = e => { showCars = e.target.checked; if (!showCars) clearCars(); };
+$("showStatus").onchange = e => $("log").classList.toggle("hidestatus", !e.target.checked);
+function reset() {
+  S = initialState();
+  ambPos.fill(999);
+  clearCars();
+  setCap("Pick a scenario to watch a scripted run, or use the buttons / keys 1\u20134 yourself.");
+  $("scnBtns").querySelectorAll("button").forEach(b => b.classList.remove("active"));
+  $("log").innerHTML = "";
+  markButtons();
+  log("[BOOT] STM32F103C8T6 Blue Pill initialised - serial 115200 baud", "s");
+  log("System initialized. All signals RED. Press START.");
+  render();
+}
+$("reset").onclick = reset;
+document.addEventListener("keydown", e => { if (!e.repeat && /^[1-4]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) down(+e.key - 1); });
+document.addEventListener("keyup", e => { if (/^[1-4]$/.test(e.key)) up(+e.key - 1); });
+
+build();
+reset();
+setInterval(tick, 25);
+</script>
+</body>
+</html>
