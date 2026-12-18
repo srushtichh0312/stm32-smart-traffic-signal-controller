@@ -296,5 +296,4 @@ stm32-smart-traffic-signal-controller/
 This project is licensed under the MIT License.
 
 See the [LICENSE](LICENSE) file for details.
-# stm32-smart-traffic-signal-controller
-STM32 Based 4-Way Smart Traffic Signal Controller
+
