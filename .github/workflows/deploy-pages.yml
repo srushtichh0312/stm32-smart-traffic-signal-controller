@@ -1,13 +1,10 @@
 
-name: Deploy Simulation to GitHub Pages
+name: Deploy Complete Project Website
 
 on:
   push:
     branches:
       - main
-    paths:
-      - 'simulation/**'
-      - '.github/workflows/deploy-pages.yml'
   workflow_dispatch:
 
 permissions:
@@ -34,11 +31,11 @@ jobs:
       - name: Setup GitHub Pages
         uses: actions/configure-pages@v5
 
-      - name: Upload simulation files
+      - name: Upload complete project website
         uses: actions/upload-pages-artifact@v3
         with:
-          path: './simulation'
+          path: '.'
 
-      - name: Deploy to GitHub Pages
+      - name: Deploy website
         id: deployment
         uses: actions/deploy-pages@v4
