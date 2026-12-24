@@ -1,4 +1,4 @@
-
+```html
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -148,11 +148,6 @@ main {
 .empty,.status {color:var(--muted);padding:20px 5px}
 .error {color:#ff9b9b}
 .loading {color:var(--accent)}
-.sim-section {margin-top:30px}
-.sim-frame {
-  width:100%;height:650px;border:1px solid var(--border);
-  border-radius:10px;background:white;
-}
 footer {
   text-align:center;padding:25px;
   border-top:1px solid var(--border);
@@ -165,7 +160,6 @@ footer {
 }
 @media(max-width:500px) {
   .content {padding:12px}
-  .sim-frame {height:500px}
   .topbar {padding:12px}
 }
 </style>
@@ -179,7 +173,7 @@ footer {
     <nav class="toplinks">
       <a href="#overview">Overview</a>
       <a href="#repository">Repository Explorer</a>
-      <a href="#simulation">Simulation</a>
+      <a href="#repository">Simulation</a>
       <a href="https://github.com/srushtichh0312/stm32-smart-traffic-signal-controller" target="_blank">GitHub</a>
     </nav>
   </div>
@@ -215,7 +209,8 @@ footer {
   <h2 class="section-title">Complete Repository Explorer</h2>
   <p class="muted">
     Browse every folder and file stored in the GitHub repository.
-    Select a folder or file to view its contents.
+    Select a folder or file to view its contents. Open the simulation
+    folder to launch the interactive traffic signal simulation.
   </p>
 
   <div class="explorer">
@@ -242,25 +237,6 @@ footer {
         <p class="muted">Select an image, video, diagram or source file to preview it here.</p>
       </div>
     </div>
-  </div>
-</section>
-
-<section class="sim-section" id="simulation">
-  <div class="tag">INTERACTIVE DEMONSTRATION</div>
-  <h2 class="section-title">Traffic Signal Simulation</h2>
-  <p class="muted">
-    The simulation is loaded from the repository's simulation folder.
-  </p>
-  <div class="preview">
-    <iframe class="sim-frame"
-      src="simulation/index.html"
-      title="STM32 Traffic Signal Simulation"
-      loading="lazy"></iframe>
-    <p style="margin-top:12px">
-      <a class="btn secondary" href="simulation/index.html" target="_blank">
-        Open Simulation in New Tab
-      </a>
-    </p>
   </div>
 </section>
 </main>
@@ -356,27 +332,49 @@ function renderFolders() {
     const depth = folder ? folder.split("/").length : 0;
     const name = folder || "All Repository Files";
     const button = document.createElement("button");
+
     button.className = "tree-item" +
       (selectedFolder === folder ? " active" : "");
+
     button.style.paddingLeft = (10 + depth*13) + "px";
     button.innerHTML =
       `<span>📁</span><span>${escapeHTML(name.split("/").pop())}</span>
        <span class="count">${folderCount(folder)}</span>`;
+
     button.title = name;
+
     button.addEventListener("click", () => {
       selectedFolder = folder;
       renderFolders();
       renderFiles();
-      clearPreview();
+
+      // Clicking the simulation folder opens its index.html
+      if (folder === "simulation") {
+        const simulationFile = allFiles.find(
+          file => file.path === "simulation/index.html"
+        );
+
+        if (simulationFile) {
+          showPreview(simulationFile);
+        } else {
+          preview.innerHTML =
+            "<h3>Simulation not found</h3><p class='error'>The simulation/index.html file is not present in this repository.</p>";
+        }
+      } else {
+        clearPreview();
+      }
     });
+
     folderTree.appendChild(button);
   });
 }
 
 function renderFiles() {
   const query = searchBox.value.trim().toLowerCase();
+
   currentTitle.textContent =
     selectedFolder ? selectedFolder : "All Repository Files";
+
   breadcrumb.textContent = "main / " + (selectedFolder || "");
 
   let entries = [];
@@ -387,14 +385,17 @@ function renderFiles() {
     ).map(file => ({...file, isFolder:false}));
   } else {
     const prefix = selectedFolder ? selectedFolder + "/" : "";
+
     const relevant = allFiles.filter(file =>
       file.path.startsWith(prefix)
     );
+
     const folders = new Set();
 
     relevant.forEach(file => {
       const rest = file.path.slice(prefix.length);
       const first = rest.split("/")[0];
+
       if (rest.includes("/")) folders.add(first);
     });
 
@@ -427,6 +428,7 @@ function renderFiles() {
   entries.forEach(entry => {
     const row = document.createElement("div");
     row.className = "file-row";
+
     const name = entry.isFolder
       ? entry.name
       : entry.path.split("/").pop();
@@ -441,26 +443,68 @@ function renderFiles() {
         selectedFolder = entry.path;
         renderFolders();
         renderFiles();
-        clearPreview();
+
+        // Also open the simulation when its folder is clicked
+        if (entry.path === "simulation") {
+          const simulationFile = allFiles.find(
+            file => file.path === "simulation/index.html"
+          );
+
+          if (simulationFile) {
+            showPreview(simulationFile);
+          } else {
+            preview.innerHTML =
+              "<h3>Simulation not found</h3><p class='error'>The simulation/index.html file is not present in this repository.</p>";
+          }
+        } else {
+          clearPreview();
+        }
       } else {
         showPreview(entry);
       }
     });
+
     fileList.appendChild(row);
   });
 }
 
 function clearPreview() {
   selectedFile = null;
+
   preview.innerHTML =
     "<h3>File Preview</h3><p class='muted'>Select a file to preview it here.</p>";
 }
 
 async function showPreview(file) {
   selectedFile = file;
+
   const path = file.path;
   const ext = fileType(path);
   const url = fileURL(path);
+
+  // Special handling for the simulation HTML file
+  if (path === "simulation/index.html") {
+    preview.innerHTML = `
+      <h3>Traffic Signal Simulation</h3>
+      <p class="muted">Interactive simulation from the repository's simulation folder.</p>
+
+      <iframe
+        src="${url}"
+        title="STM32 Traffic Signal Simulation"
+        style="width:100%;height:650px;border:1px solid var(--border);border-radius:10px;background:white">
+      </iframe>
+
+      <div class="file-actions" style="margin-top:14px">
+        <a class="btn secondary" href="${url}" target="_blank">
+          Open Simulation in New Tab
+        </a>
+        <a class="btn secondary" href="${githubURL(path)}" target="_blank">
+          View on GitHub
+        </a>
+      </div>
+    `;
+    return;
+  }
 
   preview.innerHTML =
     `<h3>${escapeHTML(path)}</h3><p class="loading">Loading preview...</p>`;
@@ -468,6 +512,7 @@ async function showPreview(file) {
   const imageTypes = ["png","jpg","jpeg","gif","webp","svg","bmp"];
   const videoTypes = ["mp4","webm","ogg","mov"];
   const audioTypes = ["mp3","wav","m4a","ogg"];
+
   const textTypes = [
     "md","txt","ino","c","cpp","h","hpp","js","css",
     "html","json","yml","yaml","xml","csv","py","sh"
@@ -476,35 +521,58 @@ async function showPreview(file) {
   let content = `<h3>${escapeHTML(path)}</h3>`;
 
   if (imageTypes.includes(ext)) {
-    content += `<img src="${url}" alt="${escapeHTML(path)}">
+    content += `
+      <img src="${url}" alt="${escapeHTML(path)}">
       <div class="file-actions">
-      <a class="btn secondary" href="${url}" target="_blank">Open Original Image</a>
+        <a class="btn secondary" href="${url}" target="_blank">
+          Open Original Image
+        </a>
       </div>`;
   } else if (videoTypes.includes(ext)) {
-    content += `<video controls preload="metadata">
-      <source src="${url}">Your browser cannot play this video.
+    content += `
+      <video controls preload="metadata">
+        <source src="${url}">
+        Your browser cannot play this video.
       </video>`;
   } else if (audioTypes.includes(ext)) {
-    content += `<audio controls style="width:100%">
-      <source src="${url}"></audio>`;
+    content += `
+      <audio controls style="width:100%">
+        <source src="${url}">
+      </audio>`;
   } else if (ext === "pdf") {
     content += `<iframe src="${url}" title="PDF preview"></iframe>`;
   } else if (textTypes.includes(ext)) {
     try {
       const response = await fetch(url);
-      if (!response.ok) throw new Error("File could not be loaded");
+
+      if (!response.ok) {
+        throw new Error("File could not be loaded");
+      }
+
       const text = await response.text();
+
       content += `<pre>${escapeHTML(text)}</pre>`;
     } catch(error) {
-      content += `<p class="error">Could not load file preview. Open it directly on GitHub.</p>`;
+      content += `
+        <p class="error">
+          Could not load file preview. Open it directly on GitHub.
+        </p>`;
     }
   } else {
-    content += `<p class="muted">Preview is not available for this file type.</p>`;
+    content += `
+      <p class="muted">
+        Preview is not available for this file type.
+      </p>`;
   }
 
-  content += `<div class="file-actions" style="margin-top:14px">
-    <a class="btn secondary" href="${githubURL(path)}" target="_blank">View on GitHub</a>
-    <a class="btn secondary" href="${url}" target="_blank" download>Open / Download File</a>
+  content += `
+    <div class="file-actions" style="margin-top:14px">
+      <a class="btn secondary" href="${githubURL(path)}" target="_blank">
+        View on GitHub
+      </a>
+      <a class="btn secondary" href="${url}" target="_blank" download>
+        Open / Download File
+      </a>
     </div>`;
 
   preview.innerHTML = content;
@@ -515,17 +583,25 @@ searchBox.addEventListener("input", renderFiles);
 async function loadRepository() {
   try {
     const response = await fetch(API, {
-      headers: { "Accept":"application/vnd.github+json" }
+      headers: {
+        "Accept":"application/vnd.github+json"
+      }
     });
 
     if (!response.ok) {
       if (response.status === 403) {
         throw new Error("GitHub API rate limit reached. Please refresh later.");
       }
+
+      if (response.status === 404) {
+        throw new Error("Repository not found or not publicly accessible.");
+      }
+
       throw new Error("GitHub repository files could not be loaded.");
     }
 
     const data = await response.json();
+
     if (data.truncated) {
       throw new Error("Repository is too large for one file listing.");
     }
@@ -539,9 +615,11 @@ async function loadRepository() {
 
     renderFolders();
     renderFiles();
+
   } catch(error) {
     repoStatus.className = "status error";
     repoStatus.textContent = error.message;
+
     folderTree.innerHTML =
       '<p class="error">Unable to load folders. Check your internet connection and repository access.</p>';
   }
@@ -552,3 +630,4 @@ loadRepository();
 
 </body>
 </html>
+```
